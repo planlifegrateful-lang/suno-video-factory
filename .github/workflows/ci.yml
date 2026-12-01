@@ -27,6 +27,9 @@ jobs:
       - name: Syntax check sync_server
         run: python3 -m py_compile server/sync_server.py
 
+      - name: Run safety and readiness tests
+        run: python3 -m unittest discover -s tests -v
+
       - name: Required files present
         run: |
           test -f README.md
