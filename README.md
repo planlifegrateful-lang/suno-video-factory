@@ -1,6 +1,6 @@
 # Suno Video Factory v1.0.0
 
-**Turn any Suno track into ready-to-post Reels in minutes.**  
+**Turn a Suno track into a reviewable, ready-to-post vertical video package.**  
 Built for **Plan Life Grateful**.
 
 [![CI](https://github.com/planlifegrateful-lang/suno-video-factory/actions/workflows/ci.yml/badge.svg)](https://github.com/planlifegrateful-lang/suno-video-factory/actions)
@@ -9,40 +9,34 @@ Built for **Plan Life Grateful**.
 
 ---
 
-## START HERE (Easiest Way)
+## START HERE
 
 ### → [capcut/EASY-MODE.md](capcut/EASY-MODE.md)
 
-7-minute system. Zero decisions. Then open **[LAUNCH.md](LAUNCH.md)**.
-
----
+7-minute manual workflow. Then open **[LAUNCH.md](LAUNCH.md)**.
 
 ## Quick Links
 
 | What you need | File |
-|---------------|------|
-| **Make a Reel right now** | [EASY-MODE.md](capcut/EASY-MODE.md) |
-| Copy-paste text only | [QUICK-TEXT.md](capcut/QUICK-TEXT.md) |
+|---|---|
+| Make a Reel | [EASY-MODE.md](capcut/EASY-MODE.md) |
+| Copy-paste text | [QUICK-TEXT.md](capcut/QUICK-TEXT.md) |
 | Launch checklist | [LAUNCH.md](LAUNCH.md) |
 | Operator runbook | [OPERATOR.md](OPERATOR.md) |
 | Full production contract | [PRODUCTION_SYSTEM.md](PRODUCTION_SYSTEM.md) |
 | Publish-sync server | [server/README.md](server/README.md) |
 | 14-day posting plan | [content-calendar/14-day-plan.md](content-calendar/14-day-plan.md) |
-| UGC talking scripts | [ugc-scripts/hook-scripts.md](ugc-scripts/hook-scripts.md) |
+| UGC scripts | [ugc-scripts/hook-scripts.md](ugc-scripts/hook-scripts.md) |
 | Job template | [templates/job-manifest.json](templates/job-manifest.json) |
-
----
 
 ## How This Works
 
-1. Open **EASY-MODE.md**
-2. Duplicate CapCut master template
-3. Drop Suno audio + background video
-4. Add text from the cheat sheet
-5. Export and post (or queue via Buffer)
-6. Track status with the publish-sync server
-
----
+1. Open EASY-MODE.
+2. Duplicate the CapCut master template.
+3. Add Suno audio and licensed/owned background visuals.
+4. Add readable captions.
+5. Export and review the final video.
+6. Publish only after the job's rights, disclosures and final export are approved.
 
 ## Publish-sync server
 
@@ -51,28 +45,20 @@ python3 server/sync_server.py
 curl http://127.0.0.1:8787/sync
 ```
 
-**Important:** The server does **not** upload videos. It reports channel connectivity and job blockers. Human + Buffer perform the actual publish.
-
-Current known blocker (as of last commit): TikTok Buffer for hustleguru46 is marked disconnected. Reconnect in Buffer, then update the CHANNELS flag if needed.
-
----
+The server is local-only by default and does not publish. It reports job blockers. Buffer connections and channel IDs are currently unverified; old channel labels in the repository are historical notes, not live connection evidence.
 
 ## Environment
 
-Copy `.env.example` → `.env`. Only `PORT` is used by the current stdlib server.
+Copy `.env.example` to `.env`. The current stdlib status server uses `HOST` (default `127.0.0.1`), `PORT`, and optional exact `ALLOWED_ORIGINS` for a local frontend. Do not expose it publicly without adding authentication and network controls.
 
----
+## Known limitations
 
-## Known limitations (honest)
-
-- CapCut workflow is manual (no headless CapCut API)
-- Server never posts; Buffer + human approval required
-- Rights/provenance must be set by the operator
-- Suno downloads and platform account connections are outside this repo
-
----
+- CapCut editing remains manual; no headless CapCut API is assumed.
+- Server never posts; Buffer + human approval perform distribution.
+- Rights/provenance and channel connection must be verified by the operator.
+- Suno downloads and platform account connections are outside this repository.
 
 **Suno:** [suno.com/@planlifegrateful](https://suno.com/@planlifegrateful)  
-**Repo:** https://github.com/planlifegrateful-lang/suno-video-factory
+**Repository:** [planlifegrateful-lang/suno-video-factory](https://github.com/planlifegrateful-lang/suno-video-factory)
 
-MIT License – see LICENSE.
+MIT License — see LICENSE.
