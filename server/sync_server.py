@@ -33,17 +33,18 @@ ALLOWED_ORIGINS = {
 
 CHANNELS = {
     "youtube": {
-        "name": "Charles",
-        "buffer_id": "67c2266b3b85969eafab2932",
-        "connected": True,
+        "name": "historical label: Charles",
+        "buffer_id": None,
+        "connected": None,
         "studio": "https://studio.youtube.com",
+        "blocker": "Current Buffer connection and channel ID have not been verified",
     },
     "tiktok": {
-        "name": "hustleguru46",
-        "buffer_id": "67bf7c323b85969eafc45670",
-        "connected": False,
+        "name": "historical label: hustleguru46",
+        "buffer_id": None,
+        "connected": None,
         "studio": "https://www.tiktok.com/studio",
-        "blocker": "Buffer channel disconnected — reconnect before auto-queue",
+        "blocker": "Current Buffer connection and channel ID have not been verified",
     },
     "youtube_music": {
         "name": "distributor",
@@ -55,6 +56,17 @@ CHANNELS = {
 
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def rights_review_complete(manifest: dict) -> bool:
+    """Require explicit clearance for audio, visuals and voice before sync readiness."""
+    rights = manifest.get("rights")
+    if isinstance(rights, dict):
+        accepted = {"verified", "cleared", "licensed", "owned", "original", "public_domain"}
+        return all(str(rights.get(key) or "").strip().lower() in accepted
+                   for key in ("audio", "visuals", "voice"))
+    status = str(manifest.get("rights_status") or "").strip().lower()
+    return status in {"verified", "cleared", "approved"}
 
 
 def load_jobs() -> list[dict]:
@@ -81,8 +93,9 @@ def load_jobs() -> list[dict]:
                 surfaces["youtube"],
                 surfaces["tiktok"],
                 manifest.get("status") == "approved",
-                CHANNELS["youtube"]["connected"],
-                CHANNELS["tiktok"]["connected"],
+                rights_review_complete(manifest),
+                CHANNELS["youtube"]["connected"] is True,
+                CHANNELS["tiktok"]["connected"] is True,
             ]
         )
         items.append(
@@ -103,15 +116,15 @@ def blockers_for(manifest: dict, surfaces: dict) -> list[str]:
     out = []
     if manifest.get("status") != "approved":
         out.append("job not approved")
-    for key in ("audio", "visuals"):
-        if manifest.get("rights", {}).get(key) == "NEEDS_REVIEW":
-            out.append(f"rights.{key} NEEDS_REVIEW")
+    if not rights_review_complete(manifest):
+        out.append("audio, visuals and voice rights/provenance are not explicitly cleared")
     if not surfaces.get("youtube"):
         out.append("missing youtube.md")
     if not surfaces.get("tiktok"):
         out.append("missing tiktok.md")
-    if not CHANNELS["tiktok"]["connected"]:
-        out.append("tiktok buffer disconnected")
+    for platform in ("youtube", "tiktok"):
+        if CHANNELS[platform]["connected"] is not True:
+            out.append(f"{platform} Buffer connection is unverified")
     return out
 
 
@@ -180,8 +193,8 @@ class Handler(BaseHTTPRequestHandler):
                     "jobs_sync_ready": sum(1 for j in jobs if j["sync_ready"]),
                     "jobs": jobs,
                     "next_human_action": (
-                        "Reconnect Buffer TikTok hustleguru46"
-                        if not CHANNELS["tiktok"]["connected"]
+                        "Verify current Buffer YouTube and TikTok connections and channel IDs"
+                        if not all(CHANNELS[p]["connected"] is True for p in ("youtube", "tiktok"))
                         else "Approve a job and provide a public MP4 URL"
                     ),
                     "time": utcnow(),
