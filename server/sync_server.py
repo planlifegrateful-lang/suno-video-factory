@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Plan Life Grateful publish-sync server.
 
-Source of truth for jobs across CapCut / YouTube / TikTok.
+Local read-only status API for jobs across CapCut / YouTube / TikTok.
 Does not post. It reports what is connected and what each job still needs.
 
   python3 server/sync_server.py
   curl http://127.0.0.1:8787/health
+
+For browser access from a separate local frontend, set ALLOWED_ORIGINS to a
+comma-separated list of exact origins (including ports). The server binds to
+loopback by default; set HOST explicitly only when remote access is intentional.
 """
 
 from __future__ import annotations
@@ -19,7 +23,13 @@ from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS = ROOT / "jobs"
+HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8787"))
+ALLOWED_ORIGINS = {
+    origin.strip()
+    for origin in os.environ.get("ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+}
 
 CHANNELS = {
     "youtube": {
@@ -57,7 +67,10 @@ def load_jobs() -> list[dict]:
         manifest_path = folder / "manifest.json"
         manifest = {}
         if manifest_path.exists():
-            manifest = json.loads(manifest_path.read_text())
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                manifest = {"status": "invalid_manifest"}
         surfaces = {
             "youtube": (folder / "youtube.md").exists(),
             "tiktok": (folder / "tiktok.md").exists(),
@@ -67,7 +80,7 @@ def load_jobs() -> list[dict]:
             [
                 surfaces["youtube"],
                 surfaces["tiktok"],
-                manifest.get("status") in {"approved", "ready"},
+                manifest.get("status") == "approved",
                 CHANNELS["youtube"]["connected"],
                 CHANNELS["tiktok"]["connected"],
             ]
@@ -88,7 +101,7 @@ def load_jobs() -> list[dict]:
 
 def blockers_for(manifest: dict, surfaces: dict) -> list[str]:
     out = []
-    if manifest.get("status") not in {"approved", "ready"}:
+    if manifest.get("status") != "approved":
         out.append("job not approved")
     for key in ("audio", "visuals"):
         if manifest.get("rights", {}).get(key) == "NEEDS_REVIEW":
@@ -103,6 +116,8 @@ def blockers_for(manifest: dict, surfaces: dict) -> list[str]:
 
 
 def job_by_id(job_id: str) -> dict | None:
+    if not job_id or job_id in {".", ".."} or "/" in job_id or "\\" in job_id:
+        return None
     for job in load_jobs():
         if job["job_id"] == job_id:
             return job
@@ -110,25 +125,34 @@ def job_by_id(job_id: str) -> dict | None:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "plg-sync/1.0"
+    server_version = "plg-sync/1.1"
 
     def log_message(self, fmt: str, *args) -> None:
         print(f"[{utcnow()}] {self.address_string()} {fmt % args}")
+
+    def _cors(self) -> None:
+        origin = self.headers.get("Origin")
+        if origin and origin in ALLOWED_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
 
     def _send(self, code: int, payload: dict) -> None:
         body = json.dumps(payload, indent=2).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._cors()
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
     def do_OPTIONS(self) -> None:
+        origin = self.headers.get("Origin")
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        if origin and origin in ALLOWED_ORIGINS:
+            self._cors()
+            self.send_header("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Max-Age", "600")
         self.end_headers()
 
     def do_GET(self) -> None:
@@ -174,15 +198,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         path = urlparse(self.path).path.rstrip("/") or "/"
         length = int(self.headers.get("Content-Length", "0") or 0)
+        if length > 1_000_000:
+            return self._send(413, {"error": "request body too large"})
         raw = self.rfile.read(length) if length else b"{}"
         try:
             data = json.loads(raw or b"{}")
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, UnicodeDecodeError):
             return self._send(400, {"error": "invalid json"})
         if path == "/webhooks/buffer":
+            if not isinstance(data, dict):
+                return self._send(400, {"error": "expected a JSON object"})
             return self._send(
                 200,
-                {"accepted": True, "note": "logged only — posting stays in Buffer after human approve", "payload_keys": list(data)},
+                {"accepted": True, "note": "logged only — posting stays in Buffer after human approval", "payload_keys": list(data)},
             )
         if path.startswith("/jobs/") and path.endswith("/status"):
             return self._send(400, {"error": "status writes live in git jobs/*/manifest.json — not here"})
@@ -190,8 +218,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    httpd = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    print(f"plg-publish-sync on http://0.0.0.0:{PORT}")
+    httpd = ThreadingHTTPServer((HOST, PORT), Handler)
+    print(f"plg-publish-sync on http://{HOST}:{PORT}")
     print("GET /sync")
     httpd.serve_forever()
 
