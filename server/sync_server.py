@@ -54,20 +54,6 @@ CHANNELS = {
 }
 
 
-def rights_review_complete(manifest: dict) -> bool:
-    """Return true only when every required asset-rights field is explicitly cleared."""
-    rights = manifest.get("rights")
-    if isinstance(rights, dict):
-        required = ("audio", "visuals", "voice")
-        return all(
-            isinstance(rights.get(key), str)
-            and rights[key].strip().lower() in {"owned", "licensed", "original", "public_domain", "public domain", "verified"}
-            for key in required
-        )
-    legacy = str(manifest.get("rights_status", "")).strip().lower()
-    return legacy in {"verified", "cleared", "approved"}
-
-
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat()
 
