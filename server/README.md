@@ -1,26 +1,28 @@
 # Publish-sync server
 
-Keeps YouTube, TikTok, and job packets on one status plane.
-It does **not** upload videos. It tells you what is connected and what is blocking a sync publish.
+Keeps job packets and publishing readiness in one local status plane.
+It does **not** upload videos or publish posts.
 
 ```bash
 python3 server/sync_server.py
-# http://127.0.0.1:8787/sync
+curl http://127.0.0.1:8787/sync
 ```
+
+The server binds to `127.0.0.1` by default. If a separate local frontend needs browser access, set `ALLOWED_ORIGINS` to a comma-separated list of exact origins, including ports. Do not bind to a public interface unless remote access is intentionally secured.
 
 | Route | Meaning |
 |---|---|
 | GET /health | liveness |
-| GET /channels | Charles + hustleguru46 + YT Music |
+| GET /channels | stored channel labels and verification state |
 | GET /jobs | every folder under jobs/ |
 | GET /jobs/{id} | one job + blockers |
-| GET /sync | ready count + next human action |
-| POST /webhooks/buffer | accept Buffer callbacks (log only) |
+| GET /sync | readiness count + next human action |
+| POST /webhooks/buffer | accept Buffer callbacks (acknowledgement only; does not publish) |
 
-`sync_ready` is true only when:
-- manifest.status is `approved` or `ready`
-- youtube.md and tiktok.md exist
-- rights are not NEEDS_REVIEW
-- Buffer YouTube **and** TikTok are connected
+A job is `sync_ready` only when:
+- `manifest.status` is exactly `approved`;
+- audio, visuals and voice rights/provenance are explicitly cleared;
+- YouTube and TikTok post surfaces exist;
+- both current Buffer channel connections are verified true.
 
-Right now TikTok Buffer is disconnected, so no job is sync_ready. Reconnect hustleguru46, then GET /sync again.
+**External channel status is currently UNVERIFIED.** Older repository records named YouTube "Charles" and TikTok "hustleguru46", but those names and IDs are historical and are not asserted to be connected. Recheck Buffer and supply current IDs before enabling distribution.
